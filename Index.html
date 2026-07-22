@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HASSAN'S BOT</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a; color: #e2e8f0; height: 100vh; display: flex;
+        }
+      .sidebar {
+            width: 340px; background: #1e293b; padding: 20px; overflow-y: auto;
+            border-right: 1px solid #334155;
+        }
+      .main { flex: 1; display: flex; flex-direction: column; }
+      .header {
+            padding: 20px; background: #1e293b; border-bottom: 1px solid #334155;
+            text-align: center;
+        }
+      .header h1 { font-size: 24px; margin-bottom: 5px; }
+      .header p { color: #94a3b8; font-size: 14px; }
+      .chat-container {
+            flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 15px;
+        }
+      .message { max-width: 75%; padding: 12px 16px; border-radius: 12px; line-height: 1.5; word-wrap: break-word; }
+      .user { align-self: flex-end; background: #3b82f6; color: white; }
+      .assistant { align-self: flex-start; background: #334155; }
+      .message img { max-width: 100%; border-radius: 8px; margin-top: 8px; }
+      .file-badge {
+            font-size: 12px; background: #0f172a; padding: 4px 8px; border-radius: 6px;
+            margin-top: 8px; display: inline-block; color: #94a3b8;
+        }
+      .input-area {
+            padding: 15px; background: #1e293b; border-top: 1px solid #334155;
+        }
+      .input-row { display: flex; gap: 10px; align-items: flex-end; }
+      .file-preview {
+            background: #0f172a; padding: 8px 12px; border-radius: 8px; margin-bottom: 10px;
+            font-size: 13px; color: #94a3b8; display: none; align-items: center; gap: 8px;
+        }
+      .file-preview.show { display: flex; }
+      .remove-file { cursor: pointer; color: #ef4444; font-weight: bold; }
+        input, textarea, select, button {
+            width: 100%; padding: 10px; margin: 8px 0; border-radius: 8px;
+            border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 14px;
+        }
+        button {
+            background: #3b82f6; border: none; cursor: pointer; font-weight: 600;
+        }
+        button:hover { background: #2563eb; }
+      .btn-icon { width: 50px; padding: 0; font-size: 20px; }
+      .btn-danger { background: #ef4444; }
+      .btn-danger:hover { background: #dc2626; }
+        label { font-size: 13px; color: #94a3b8; display: block; margin-top: 12px; }
+        h3 { margin: 20px 0 10px 0; color: #cbd5e1; font-size: 16px; }
+        #userInput { resize: none; height: 50px; flex: 1; }
+      .hidden { display: none; }
+        #fileInput { display: none; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <h3>⚙️ HASSAN'S BOT Settings</h3>
+
+        <label>API Key</label>
+        <input type="password" id="apiKey" placeholder="sk-...">
+
+        <label>API Endpoint URL</label>
+        <input type="text" id="apiUrl" value="https://api.openai.com/v1/chat/completions">
+
+        <label>Model Name</label>
+        <input type="text" id="model" value="gpt-4o-mini">
+
+        <label>System Prompt</label>
+        <textarea id="systemPrompt" rows="4">You are HASSAN'S BOT, a powerful and helpful AI assistant.</textarea>
+
+        <button onclick="saveSettings()">Save Settings</button>
+
+        <h3>Chat Options</h3>
+        <button class="btn-danger" onclick="clearChat()">Clear Chat History</button>
+        <button onclick="exportChat()">Export Chat as JSON</button>
+        <button onclick="toggleSettings()">Hide Settings</button>
+
+        <h3>Info</h3>
+        <p style="font-size:12px; color:#94a3b8;">Image upload کے لیے Vision Model استعمال کرو: gpt-4o, claude-3-opus, gemini-1.5-pro</p>
+    </div>
+
+    <div class="main">
+        <div class="header">
+            <h1>🤖 HASSAN'S BOT</h1>
+            <p>Upload images & files - built by Hassan</p>
+        </div>
+
+        <div class="chat-container" id="chatContainer"></div>
+
+        <div class="input-area">
+            <div class="file-preview" id="filePreview">
+                <span id="fileName"></span>
+                <span class="remove-file" onclick="removeFile()">✕</span>
+            </div>
+            <div class="input-row">
+                <button class="btn-icon" onclick="document.getElementById('fileInput').click()" title="Upload File">📎</button>
+                <input type="file" id="fileInput" onchange="handleFileUpload(event)">
+                <textarea id="userInput" placeholder="Message ya file ke baare mein poocho..." onkeydown="handleKey(event)"></textarea>
+                <button class="btn-icon" onclick="sendMessage()">➤</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let messages = JSON.parse(localStorage.getItem('hassanbot_messages') || '[]');
+    let settings = JSON.parse(localStorage.getItem('hassanbot_settings') || '{}');
+    let currentFile = null;
+
+    // Load settings
+    document.getElementById('apiKey').value = settings.apiKey || '';
+    document.getElementById('apiUrl').value = settings.apiUrl || 'https://api.openai.com/v1/chat/completions';
+    document.getElementById('model').value = settings.model || 'gpt-4o-mini';
+    document.getElementById('systemPrompt').value = settings.systemPrompt || 'You are HASSAN\'S BOT, a powerful and helpful AI assistant.';
+
+    function saveSettings() {
+        settings = {
+            apiKey: document.getElementById('apiKey').value,
+            apiUrl: document.getElementById('apiUrl').value,
+            model: document.getElementById('model').value,
+            systemPrompt: document.getElementById('systemPrompt').value
+        };
+        localStorage.setItem('hassanbot_settings', JSON.stringify(settings));
+        alert('Settings saved!');
+    }
+
+    function renderMessages() {
+        const container = document.getElementById('chatContainer');
+        container.innerHTML = '';
+        messages.forEach(msg => {
+            const div = document.createElement('div');
+            div.className = `message ${msg.role}`;
+
+            if (msg.file) {
+                if (msg.file.type.startsWith('image/')) {
+                    div.innerHTML = `${msg.content}<br><img src="${msg.file.data}" alt="Uploaded">`;
+                } else {
+                    div.innerHTML = `${msg.content}<div class="file-badge">📄 ${msg.file.name} - ${(msg.file.size/1024).toFixed(1)}KB</div>`;
+                }
+            } else {
+                div.textContent = msg.content;
+            }
+            container.appendChild(div);
+        });
+        container.scrollTop = container.scrollHeight;
+    }
+
+    function handleFileUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            currentFile = {
+                name: file.name,
+                type: file.type,
+                size: file.size,
+                data: event.target.result
+            };
+            document.getElementById('fileName').textContent = `📎 ${file.name} (${(file.size/1024).toFixed(1)}KB)`;
+            document.getElementById('filePreview').classList.add('show');
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function removeFile() {
+        currentFile = null;
+        document.getElementById('fileInput').value = '';
+        document.getElementById('filePreview').classList.remove('show');
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById('userInput');
+        const prompt = input.value.trim();
+
+        if (!prompt &&!currentFile) return;
+        if (!settings.apiKey) {
+            alert('Pehle sidebar mein API Key daalo!');
+            return;
+        }
+
+        let userMsg = { role: 'user', content: prompt || 'Is file ke baare mein batao' };
+        if (currentFile) {
+            userMsg.file = currentFile;
+        }
+
+        messages.push(userMsg);
+        input.value = '';
+        removeFile();
+        renderMessages();
+
+        // Add thinking message
+        messages.push({ role: 'assistant', content: 'HASSAN\'S BOT soch raha hai...' });
+        renderMessages();
+
+        try {
+            let apiMessages = [
+                { role: 'system', content: settings.systemPrompt },
+               ...messages.slice(0, -1).map(m => {
+                    if (m.file && m.file.type.startsWith('image/')) {
+                        return {
+                            role: m.role,
+                            content: [
+                                { type: 'text', text: m.content },
+                                { type: 'image_url', image_url: { url: m.file.data } }
+                            ]
+                        };
+                    }
+                    return { role: m.role, content: m.content + (m.file? `\n[File: ${m.file.name}]` : '') };
+                })
+            ];
+
+            const response = await fetch(settings.apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${settings.apiKey}`
+                },
+                body: JSON.stringify({
+                    model: settings.model,
+                    messages: apiMessages,
+                    temperature: 0.7,
+                    max_tokens: 2000
+                })
+            });
+
+            if (!response.ok) throw new Error(`API Error: ${response.status}`);
+
+            const data = await response.json();
+            const reply = data.choices[0].message.content;
+
+            messages[messages.length - 1] = { role: 'assistant', content: reply };
+            localStorage.setItem('hassanbot_messages', JSON.stringify(messages));
+            renderMessages();
+
+        } catch (error) {
+            messages[messages.length - 1] = { role: 'assistant', content: `Error: ${error.message}` };
+            renderMessages();
+        }
+    }
+
+    function handleKey(e) {
+        if (e.key === 'Enter' &&!e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    }
+
+    function clearChat() {
+        if (confirm('Chat history clear kar doon?')) {
+            messages = [];
+            localStorage.removeItem('hassanbot_messages');
+            renderMessages();
+        }
+    }
+
+    function exportChat() {
+        const data = JSON.stringify(messages, null, 2);
+        const blob = new Blob([data], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `hassans_bot_${new Date().toISOString().slice(0,19)}.json`;
+        a.click();
+    }
+
+    function toggleSettings() {
+        document.querySelector('.sidebar').classList.toggle('hidden');
+    }
+
+    renderMessages();
+</script>
+</body>
+  </html>
